@@ -61,6 +61,7 @@ node tools/arc.mjs run --all        # five browser tabs, ONE source tree, five p
 node tools/arc.mjs run --variant arcengine-sample-2d
 node tools/arc.mjs variant convert --source arcengine-sample-2d --profile full3d
 node tools/arc.mjs check --profiles # the headless profile/migration matrix
+node tools/arc.mjs proof          # the proof of architecture, end to end (see below)
 ```
 
 Converting 2D → 3D is a *presentation migration*: entity ids, logical coordinates, rules, the
@@ -68,6 +69,20 @@ world and the save schema are byte-identical afterwards (`gameplayHash` proves i
 `contractHash` across instances), missing art degrades through fallbacks to generated
 placeholders, and the source variant always survives.
 The editor's **Profile** tab previews any variant live and previews/applies migrations.
+
+**The proof of architecture** (`node tools/arc.mjs proof`, guarded by
+`tests/architecture-proof.test.mjs`) runs the canonical scenario on the real semantic code:
+create Pixel (2D), Isometric and Cinematic (Full 3D) editions of one game; run all three as
+independent runtime instances; add a dash ability **once** to the shared source and verify
+every edition receives it; give only the Cinematic edition an over-the-shoulder camera and
+verify the other two stay byte-identical; convert the Pixel edition into a **new** Low-poly
+edition and verify the 2D one survives; run all four. One game model, one save schema, stable
+entity ids, `gameplayFilesChanged: 0`.
+
+Two kinds of change are kept apart: `Migration.classify()` tells a **visual conversion**
+("make it 3D") from a **gameplay transformation** ("turn it into a flight simulator"), and
+`convert()` refuses the second unless it is explicitly allowed. Variant-local runtime state
+(camera, selection) lives in `.variant-state/` and never enters the game model or a save.
 Gameplay code never sees a renderer: `GameModel`, `Entity`, `World`, `Input`, `GameAnimation`,
 `GameAudio`, `Save`, `RenderProfile`, `Variant`, `Camera`, `Lighting` — never `pc.*`.
 

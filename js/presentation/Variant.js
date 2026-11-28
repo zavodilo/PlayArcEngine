@@ -445,6 +445,28 @@ const Variant = {
 
     clearState(id) { return Variant._state.delete(String(id || Variant._current || '')); },
 
+    /**
+     * Every variant's local runtime/editor state, for .variant-state/<id>.json. This is
+     * METADATA (camera position, selection, scroll) — never a copy of the Game Model: it is
+     * stripped from the variant configs (toSpec) and never enters the contract hash.
+     */
+    exportState() {
+        const out = {};
+        for (const [id, st] of Variant._state) out[id] = JSON.parse(JSON.stringify(st));
+        return out;
+    },
+
+    /** Restore variant-local state (unknown variants are ignored, gameplay is never touched). */
+    importState(map) {
+        let n = 0;
+        for (const [id, st] of Object.entries(map || {})) {
+            if (!Variant._variants.has(String(id))) continue;
+            Variant._state.set(String(id), JSON.parse(JSON.stringify(st || {})));
+            n++;
+        }
+        return n;
+    },
+
     // --- validation -------------------------------------------------------------------------------
 
     /**

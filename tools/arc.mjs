@@ -16,6 +16,9 @@
 //    variant  <subcommand> …         variants: list|inspect|validate|runtime|plan|convert|
 //                                    create|clone|create-all|compare|journal (--check regenerates)
 //    validate [--all] [--json]       every variant: boot, entities, assets, camera, save
+//    proof    [--json[=FILE]]        the canonical proof of architecture (one game, many
+//                                    variants, many instances; gameplay propagates, a
+//                                    variant-local edit stays local, conversion is additive)
 //    scaffold <dir> [--starter kit|empty|survival] [--no-skills] [--overwrite]
 //
 //  The .bat / .sh files at the repo root are THIN wrappers over this CLI; the servers
@@ -40,6 +43,7 @@ const COMMANDS = {
     variant:  { script: 'tools/variants.mjs',          hint: 'visual variants: list, inspect, validate, runtime, plan, convert, create, clone, compare' },
     variants: { script: 'tools/variants.mjs',          hint: 'the same as `variant` (the generator form: no subcommand = regenerate)' },
     validate: { script: 'tools/variants.mjs',          hint: 'validate every visual variant of the project (--all, --json)' },
+    proof:    { script: 'tools/proof.mjs',             hint: 'the proof of architecture: one game, many variants, many runtime instances (--json)' },
     scaffold: { script: 'tools/create-arcengine.mjs',  hint: 'scaffold a new game on the kit (starters kit/empty/survival)' }
 };
 

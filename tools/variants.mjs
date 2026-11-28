@@ -453,10 +453,60 @@ const commands = {
             for (const m of cmp.missing.slice(0, 12)) say('      ' + m.role + '  ' + m.a + ' / ' + m.b);
         }
         say('   gameplay hash ' + cmp.gameplayHash + ' — identical for both variants\n');
+    },
+
+    // --- variant-local runtime/editor state (.variant-state/<id>.json) -------------------
+    // Metadata per variant (camera position, selection, scroll) — never a copy of the Game
+    // Model: it is not part of the variant config, the contract hash or a save file.
+    state() {
+        const dir = path.join(ROOT, '.variant-state');
+        const id = positional[0] || opt('variant', null);
+        const read = (vid) => {
+            const f = path.join(dir, vid + '.json');
+            return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {};
+        };
+        if (!id) {
+            const all = {};
+            for (const f of (fs.existsSync(dir) ? fs.readdirSync(dir).filter(x => x.endsWith('.json')) : [])) all[f.replace(/\.json$/, '')] = read(f.replace(/\.json$/, ''));
+            return emit({ dir: '.variant-state', variants: all });
+        }
+        const { kit } = boot({ quiet: true });
+        if (!kit.Variant.has(id)) die('unknown variant ' + id);
+        if (flag('clear')) {
+            const f = path.join(dir, id + '.json');
+            if (fs.existsSync(f)) fs.unlinkSync(f);
+            kit.Variant.clearState(id);
+            say('state: cleared ' + id);
+            return emit({ variant: id, state: {} });
+        }
+        const sets = args.filter(a => a.startsWith('--set='));
+        const cur = read(id);
+        if (sets.length) {
+            for (const a of sets) {
+                const eq = a.slice(6);
+                const i = eq.indexOf('=');
+                if (i < 0) die('--set needs key=value');
+                const k = eq.slice(0, i);
+                const raw = eq.slice(i + 1);
+                let v = raw;
+                try { v = JSON.parse(raw); } catch (e) { /* a plain string */ }
+                cur[k] = v;
+            }
+            writeJson(path.join(dir, id + '.json'), cur);
+            kit.Variant.state(id, cur);
+            say('state: ' + id + ' -> ' + JSON.stringify(cur));
+        }
+        // proof that this metadata never becomes gameplay
+        const contract = kit.GameModel.contractHash();
+        kit.Variant.state(id, cur);
+        const after = kit.GameModel.contractHash();
+        if (AS_JSON) return emit({ variant: id, state: cur, contractHash: contract, contractUnchanged: contract === after });
+        say('  ' + id + ': ' + JSON.stringify(cur));
+        say(C.dim + '  contract ' + contract + (contract === after ? ' (unchanged by variant state)' : ' CHANGED — bug') + C.r);
     }
 };
 
 const cmd = commands[CMD];
-if (!cmd) die('unknown command ' + CMD + ' (generate|check|list|inspect|journal|validate|runtime|plan|convert|create|clone|create-all|compare)');
+if (!cmd) die('unknown command ' + CMD + ' (generate|check|list|inspect|journal|validate|runtime|plan|convert|create|clone|create-all|compare|state)');
 if (CMD === 'generate' && flag('check')) commands.check();
 else cmd();
