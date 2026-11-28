@@ -14,3 +14,6 @@
 # holds their screenshots and JSON reports.
 /node_modules/
 /verify/
+
+# variant-local runtime/editor state (metadata per variant, never gameplay)
+.variant-state/

@@ -54,3 +54,47 @@ preset**. A variant may only TIGHTEN the profile's performance budget.
 The Profile tab shows PROJECT / PROFILE / VARIANT separately, previews any variant live in the
 view (no source writes), previews/applies a migration, and "Create all variants" persists via
 `POST /api/save-variant(s)`, `/api/save-journal`, `/api/regenerate-variants`.
+
+## The proof of architecture (run it before claiming the pipeline works)
+
+```
+node tools/arc.mjs proof                 # or: node tools/proof.mjs --json=proof.json
+```
+
+Twelve steps, executed on the real semantic code (`tests/architecture-proof.test.mjs` guards
+them): create a game; create Pixel (2d), Isometric (isometric3d) and Cinematic (full3d)
+editions; run all three as independent runtime instances; add a dash ability ONCE to the
+shared source and verify every edition receives it; give only the Cinematic edition an
+over-the-shoulder camera and verify the other two are byte-identical; convert the Pixel
+edition into a NEW Low-poly edition and verify the 2D one survives; run all four. The report
+ends with the invariants: `oneGameModel`, `stableEntityIds`, `oneSaveSchema`,
+`gameplayPropagates`, `variantIsolation`, `conversionNonDestructive`, `gameplayFilesChanged: 0`.
+
+## Visual conversion or gameplay transformation? (decide BEFORE acting)
+
+`Migration.classify({ source, profile, changes, intent })` answers it:
+
+| Request | Kind | What to do |
+|---|---|---|
+| "make it 3D", "isometric camera", "low-poly style" | `visual-conversion` | `Variant.convert` / `arc variant convert` |
+| "2D platformer -> 3D platformer" | `visual-conversion` | same game, new presentation |
+| "top-down shooter -> flight simulator" | `gameplay-transformation` | edit the Game Model explicitly |
+| "add a dash ability / a quest / an enemy type" | `gameplay-transformation` | edit `js/GameSpec.js`, bump `saveState.schemaVersion` if the save shape changes |
+
+`Migration.convert()` THROWS on a gameplay transformation unless the caller passes
+`{ allowGameplay: true }`: a profile switch must never smuggle a rules change. A gameplay
+change belongs in the one shared source, so every variant receives it (that is step 6-7 of
+the proof); a presentation change belongs in one variant file, so only that variant changes.
+
+## Variant-local state (metadata, never gameplay)
+
+```
+node tools/arc.mjs variant state <id>                          # read .variant-state/<id>.json
+node tools/arc.mjs variant state <id> --set=camera.x=120 --set=selection=player
+node tools/arc.mjs variant state <id> --clear
+```
+
+`Variant.state(id, patch)` / `exportState()` / `importState(map)` keep camera position,
+selection and scroll per variant. It is stripped from `Variant.toSpec()` (the files under
+`presentation/variants/`), never enters `GameModel.contractHash()` and never enters a save.
+`.variant-state/` is gitignored: it is runtime metadata, not a copy of the game.

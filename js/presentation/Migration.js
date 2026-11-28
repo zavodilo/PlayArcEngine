@@ -51,6 +51,57 @@ const Migration = {
         return ((m && m.change) || ['camera', 'visual_assets', 'lighting']).slice();
     },
 
+    // --- visual conversion or gameplay transformation? -------------------------------------------
+
+    /** The model fields a visual conversion must never touch (canon: migration.preserve). */
+    GAMEPLAY_FIELDS: ['rules', 'systems', 'entities', 'entity_ids', 'world', 'world_logic', 'quests', 'combat',
+        'inventory', 'progression', 'economy', 'save_schema', 'saveState', 'logic', 'components', 'input',
+        'coordinates', 'scenes', 'ui_logic', 'audio_cues'],
+
+    /**
+     * Classify a request BEFORE doing it. Not every "2D -> 3D" is a visual migration:
+     *
+     *   2D platformer -> 3D platformer                 visual conversion (same game)
+     *   top-down shooter -> third-person flight sim    gameplay transformation (another game)
+     *
+     * request — { source?, target?, profile?, changes?: string[], gameplay?: any, intent?: string }.
+     * Returns { kind: 'visual-conversion' | 'gameplay-transformation', reason, preserve, change,
+     *           touches, requiresSaveMigration }.
+     * A visual conversion keeps the save schema; a gameplay transformation usually needs a new
+     * saveState.schemaVersion and an explicit Save migration — it is NOT hidden behind a profile
+     * switch, and convert() refuses it unless the caller says { allowGameplay: true }.
+     */
+    classify(request) {
+        const r = request || {};
+        const asked = (r.changes || []).map(x => String(x).toLowerCase());
+        const touches = asked.filter(f => Migration.GAMEPLAY_FIELDS.includes(f));
+        const explicit = r.gameplay != null && r.gameplay !== false;
+        const intent = String(r.intent || '').toLowerCase();
+        // wording that asks for another GAME, not another look
+        const intentHits = [
+            'flight simulator', 'different game', 'another game', 'new genre', 'change the genre',
+            'change the mechanics', 'change the rules', 'rewrite the game', 'add multiplayer',
+            'new gameplay', 'different gameplay'
+        ].filter(w => intent.includes(w));
+        const isGameplay = explicit || touches.length > 0 || intentHits.length > 0;
+        const from = r.source ? Migration.profileOf(r.source) : null;
+        const to = r.profile || r.target ? Migration.profileOf(r.profile || r.target) : null;
+        return {
+            kind: isGameplay ? 'gameplay-transformation' : 'visual-conversion',
+            reason: isGameplay
+                ? ('the request changes ' + (touches.join(', ') || (explicit ? 'gameplay data' : intentHits.join(', '))) +
+                   ' — that is a new game model, not a new presentation')
+                : ('only presentation changes' + (from && to ? ' (' + from + ' -> ' + to + ')' : '') +
+                   ': gameplay, entity ids, world logic and the save schema stay identical'),
+            preserve: Migration.preserveList(),
+            change: isGameplay ? touches.concat(Migration.changeList()) : Migration.changeList(),
+            touches: touches,
+            intent: intentHits,
+            requiresSaveMigration: isGameplay && (touches.includes('save_schema') || touches.includes('savestate') || touches.includes('entities') || touches.includes('logic')),
+            allowGameplay: r.allowGameplay === true
+        };
+    },
+
     // --- resolution helpers -------------------------------------------------------------------
 
     /** A profile id from a variant id, a profile id or nothing (the active one). */
@@ -268,6 +319,15 @@ const Migration = {
      */
     convert(opts) {
         const o = opts || {};
+        // A conversion is presentation only. A request that changes the game model is a
+        // GAMEPLAY TRANSFORMATION and must be done explicitly (GameModel + a save migration),
+        // never smuggled through a profile switch.
+        const kind = Migration.classify(o);
+        if (kind.kind === 'gameplay-transformation' && !o.allowGameplay) {
+            throw new Error('Migration.convert: ' + kind.reason +
+                '. This is a gameplay transformation, not a visual conversion — change the Game Model explicitly ' +
+                '(GameModel.boot / Save schema version) or pass { allowGameplay: true } if you really mean it.');
+        }
         const t0 = Migration._now();
         const srcRef = o.source || (typeof Variant !== 'undefined' && Variant.currentId()) || (GameModel.booted() ? GameModel.renderProfile() : '2d');
         const srcProfile = Migration.profileOf(srcRef);

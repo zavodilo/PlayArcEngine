@@ -68,3 +68,14 @@ node tools/arc.mjs variant validate --all
 
 The proof fields: `report.preserved.{gameplayPreserved, entityIdsPreserved, saveSchemaPreserved,
 coordinatesPreserved}` — all must be true.
+
+## Conversion is not transformation
+
+Before converting, classify the request: `Migration.classify({ source, profile, changes,
+intent })` returns `visual-conversion` or `gameplay-transformation`. `convert()` refuses the
+second kind unless `{ allowGameplay: true }` is explicit — "top-down shooter -> flight
+simulator" is a new game model, not a new lens. A visual conversion keeps the save schema
+byte-identical; a gameplay transformation usually needs a new `saveState.schemaVersion`.
+
+Run `node tools/arc.mjs proof` after any change to this pipeline: it is the twelve-step
+proof that one game stays one game across variants, instances and conversions.

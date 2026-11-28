@@ -58,6 +58,8 @@ node tools/arc.mjs variant plan --from 2d --to full3d       # сухой про�
 node tools/arc.mjs variant convert --source <вариант> --profile full3d [--write-placeholders]
 node tools/arc.mjs check --profiles   # матрица профилей и конверсий без браузера
 node tools/arc.mjs check --variants   # те же пять вариантов в настоящем браузере (puppeteer)
+node tools/arc.mjs proof       # доказательство архитектуры: одна игра -> много вариантов -> много инстансов
+node tools/arc.mjs variant state <id> [--set=k=v]   # локальное состояние варианта (.variant-state/, не gameplay)
 ```
 
 Обёртки над тем же CLI: Windows — `run.bat`/`editor.bat`/`check.bat`/`build.bat`,

@@ -281,3 +281,38 @@ full3d → снова 2D без бэкапа) и «критический арх
   гейт» снова реализуем после синхронизации движковых файлов в игру (копия Wanderburg
   js/presentation/Diagnostics.js заменяется этим каноном диффом — API совместим; саму
   синхронизацию НЕ делаю — это репозиторий игры и зона его агентов, заявка там не моя).
+
+## Фаза E-3 — доказательство архитектуры и граница «конверсия vs трансформация»
+
+Дельта к уже собранному пайплайну (профили + варианты + матрица): три вещи, которых не
+хватало, чтобы сценарий «одна игра — много вариантов — много инстансов» был ПРОВЕРЯЕМЫМ,
+а не декларацией.
+
+* `tools/proof.mjs` (`node tools/arc.mjs proof`, `--json[=FILE]`) — канонический
+  proof-of-architecture из 12 шагов на настоящем семантическом коде (`tools/headless.mjs`,
+  без браузера и без записи файлов): создать игру; создать Pixel (2d), Isometric
+  (isometric3d), Cinematic (full3d); запустить все три как независимые runtime-инстансы;
+  ОДИН раз добавить dash в общий источник и проверить, что все три получили изменение;
+  поменять камеру ТОЛЬКО у Cinematic и проверить, что Pixel и Isometric байт-в-байт прежние;
+  конвертировать Pixel в НОВЫЙ Low-poly вариант и проверить, что 2D-вариант выжил; запустить
+  все четыре. Отчёт заканчивается инвариантами: `oneGameModel`, `stableEntityIds`,
+  `oneSaveSchema`, `gameplayPropagates`, `variantIsolation`, `conversionNonDestructive`,
+  `noProjectCopies`, `gameplayFilesChanged: 0`.
+  `tests/architecture-proof.test.mjs` (6 тестов) гоняет тот же сценарий в `check.mjs`.
+* `Migration.classify({source, profile, changes, intent})` — граница из §40 ТЗ:
+  `visual-conversion` («сделай 3D», «2D-платформер → 3D-платформер») против
+  `gameplay-transformation` («top-down shooter → flight simulator», «добавь квест/способность»).
+  `Migration.convert()` ОТКАЗЫВАЕТ во втором случае без явного `{allowGameplay: true}`:
+  смена профиля не должна протаскивать изменение правил. Трансформация геймплея правит один
+  общий источник (и версию save-схемы), поэтому её получают все варианты; презентация правит
+  один файл варианта, поэтому меняется только он.
+* Variant-local state (§35): `Variant.exportState()/importState()`,
+  `node tools/arc.mjs variant state <id> [--set=k=v|--clear]`, хранение в `.variant-state/`
+  (gitignored). Это метаданные (камера, выделение), они вырезаны из `Variant.toSpec()`, не
+  входят в `contractHash()` и не попадают в сейв. `tests/conversion-kind.test.mjs` (3 теста)
+  проверяет и границу конверсии, и изоляцию состояния.
+
+ГЕЙТЫ: `node tools/check.mjs` — «Всё прошло.» (types игры и редактора, **191 tests**,
+skills-sync 36 скиллов, манифест сцены, drift профилей/вариантов, цепочка лицензий);
+`node tools/profile-matrix.mjs` — матрица профилей и 9 конверсий, ids/contract/gameplay/save
+schema same; `node tools/arc.mjs proof` — PROOF PASSED, 12/12 шагов.
