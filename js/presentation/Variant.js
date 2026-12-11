@@ -333,6 +333,11 @@ const Variant = {
         Variant.applyMappings(v.id);
         if (GameModel.booted()) GameModel.setRenderProfile(v.profile, v.description || GameModel.renderProfileReason());
         Variant._record('activate', { variant: v.id, profile: v.profile, from: prev });
+        // The runtime context of this instance must name what is presented NOW: a conversion
+        // or the editor's select activates through here, not through PlayArcRuntime.setVariant.
+        if (typeof PlayArcRuntime !== 'undefined' && PlayArcRuntime.started && typeof PlayArcRuntime._noteVariant === 'function') {
+            PlayArcRuntime._noteVariant(v.id);
+        }
         if (o.apply === false) return { ok: true, deferred: true, variant: v.id, profile: v.profile };
         return RenderProfile.apply(Object.assign({ sceneId: o.sceneId }, o));
     },

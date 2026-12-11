@@ -89,3 +89,38 @@ test('two instances of one project agree on the contract and the save schema', (
     assert.equal(ca.saveSchemaHash, cb.saveSchemaHash, 'one save schema: a save loads in any variant');
     assert.equal(JSON.stringify(a.GameModel.entities.map(e => e.id)), JSON.stringify(b.GameModel.entities.map(e => e.id)), 'stable entity ids across instances');
 });
+
+test('the runtime context names the variant that is ACTUALLY presented (E-9)', () => {
+    const k = kit('?variant=2d');
+    const start = k.PlayArcRuntime.context();
+    assert.equal(start.profile, '2d');
+    // a conversion activates the new variant through Variant.activate, not setVariant
+    const rep = k.Migration.convert({ source: start.variant, profile: 'full3d', target: 'ctx-test-full3d', by: 'test' });
+    assert.equal(rep.ok, true, rep.error);
+    const ctx = k.PlayArcRuntime.context();
+    assert.equal(ctx.variant, 'ctx-test-full3d', 'the context must follow the conversion');
+    assert.equal(ctx.profile, 'full3d');
+    assert.match(ctx.url, /variant=ctx-test-full3d/);
+    assert.equal(ctx.contractHash, start.contractHash, 'the game did not change');
+    assert.equal(k.Variant.currentId(), ctx.variant);
+    assert.equal(k.RenderProfile.id(), ctx.profile);
+    // a plain activate (the editor's select) updates it too
+    const other = k.Variant.forProfile('isometric3d');
+    k.Variant.activate(other.id);
+    assert.equal(k.PlayArcRuntime.context().variant, other.id);
+    assert.equal(k.PlayArcRuntime.context().profile, 'isometric3d');
+    // and setVariant still works
+    k.PlayArcRuntime.setVariant(start.variant);
+    assert.equal(k.PlayArcRuntime.context().variant, start.variant);
+    assert.deepEqual(k.PlayArcRuntime.context().warnings, []);
+});
+
+test('activating a variant without a started runtime stays safe (headless model only)', () => {
+    const k = bootPipeline({ quiet: true, files: scanAssets(ROOT) });
+    k.GameModel.boot(k.GAME_SPEC);
+    k.Variant.boot(k.PROJECT_VARIANTS);
+    const first = k.Variant.list()[0];
+    const out = k.Variant.activate(first.id, { apply: false });
+    assert.equal(out.ok, true);
+    assert.equal(k.PlayArcRuntime.context(), null, 'no runtime, no context — and no crash');
+});

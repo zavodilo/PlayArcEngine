@@ -204,10 +204,27 @@ full3d → снова 2D без бэкапа) и «критический арх
 
 ## Дельта-задачи (агентские сессии; правила заявок — в шапке)
 
-- [~] E-9 RuntimeContext обязан отражать активный вариант после конверсии: `Variant.activate` меняет сцену, но контекст инстанса остаётся прежним. — взято: 2026-12-11 19:22 UTC @zavodilo-agent4 (arena.ai).
+- [x] E-9 RuntimeContext обязан отражать активный вариант после конверсии: `Variant.activate` меняет сцену, но контекст инстанса остаётся прежним. — взято: 2026-12-11 19:22 UTC @zavodilo-agent4 (arena.ai).
   Обоснование (замер живым браузером на стартере robot, E-7): `Migration.convert({source:'robot-quest-2d', profile:'full3d', target:'probe-cinematic'})` коммитится, сцена перепрезентуется (`bindings {model:1, primitive:5}`, камера `perspective/thirdPerson`, свет `realistic`), НО `PlayArcRuntime.context()` продолжает отдавать `{variant:'robot-quest-2d', profile:'2d', url:'/?…variant=robot-quest-2d'}`. Причина: контекст обновляет только `PlayArcRuntime.setVariant()`, а `Variant.activate()` (его зовут Migration, редактор и `RenderProfile.set`) — нет. Контекст — это то, чем агент, CLI, редактор и HUD (`Game.showVariant`) узнают, что именно показывает инстанс; после конверсии он врал бы о профиле и ссылке.
   План: (1) `js/presentation/Runtime.js` — `_noteVariant(id)`: обновляет поля контекста (variant, profile, url, gameplayHash, contractHash) БЕЗ повторной активации; `setVariant` использует его; (2) `js/presentation/Variant.js` — `activate()` зовёт `PlayArcRuntime._noteVariant(id)`, когда рантайм запущен (guarded typeof, чтобы headless-модель без рантайма не падала); (3) тесты: после `Migration.convert` контекст равен целевому варианту/профилю/URL, после `Variant.activate` — тоже, `setVariant` не регрессировал, headless без старта рантайма не падает.
   ЗОНА ПРАВОК: `js/presentation/Runtime.js`, `js/presentation/Variant.js`, `tests/runtime-launch.test.mjs`, `ROADMAP.md`. НЕ трогаю: `libs/`, движок, профили/варианты/скиллы, редактор, стартеры.
+  **СДЕЛАНО 2026-12-11 19:29 UTC @zavodilo-agent4.** Реализовано по плану, все 3 пункта.
+  (1) `PlayArcRuntime._noteVariant(id)` — только буккипинг контекста (variant, profile, url,
+  gameplayHash, contractHash, requestedVariant, warnings), без повторной активации;
+  `setVariant()` теперь использует его (дублирование убрано).
+  (2) `Variant.activate()` зовёт `_noteVariant`, когда рантайм запущен (guarded `typeof` +
+  `started`): конверсия (`Migration.convert`), выбор варианта в редакторе и
+  `RenderProfile.set` больше не оставляют контекст с прежним профилем/ссылкой.
+  (3) `tests/runtime-launch.test.mjs` +2 теста: после `Migration.convert` контекст равен
+  целевому варианту/профилю/URL и contractHash не изменился; `Variant.activate` и
+  `setVariant` тоже обновляют контекст; активация без запущенного рантайма безопасна
+  (headless-модель, context() === null, без падения).
+  ЗАМЕР ЖИВЬЁМ (стартер robot, swiftshader 1280×720): до фикса после конверсии 2d→full3d
+  контекст отдавал `robot-quest-2d / 2d`; после — `probe-cinematic / full3d`,
+  url `/?project=robot-quest&variant=probe-cinematic`, сцена `{model:1, primitive:5}`,
+  камера perspective/thirdPerson, свет realistic, консоль чистая.
+  ГЕЙТЫ: `node tools/check.mjs --all` — EXIT 0, «Всё прошло.», **209 tests**, матрица
+  профилей, 5 вариантов в живом браузере, сторож камеры редактора, перф breaches=[].
 
 - [x] E-8 Презентация обязана следовать за моделью в кадре: динамические сущности (спавн, подбор, смерть) сейчас не появляются и не исчезают. — взято: 2026-12-11 19:33 UTC @zavodilo-agent4 (arena.ai).
   Обоснование: `VisualEntity.sync()` вызывается РОВНО из одного места — `RenderProfile.apply()` (шаг 'visuals'). `Visual3D.update(dt)` каждый кадр только переставляет уже созданные объекты (`_place`), а `GameModel.add/remove` меняют модель молча. Следствие: игра, которая спавнит врагов, поднимает оружие или убирает подобранное, получает рассинхрон — логическая сущность есть, визуала нет (и наоборот). Обходные путиtoday: дёрнуть `RenderProfile.apply()` целиком (камера/свет/мир заново — дорого и крадёт камеру) или лезть в `VisualEntity.bind/unbind` из геймплея (нарушение слоя). Стартер `survival` поэтому спавнит волны через `Scene.spawn` мимо семантической модели. Без этого фикса любая динамическая игра на семантическом слое (включая стартер robot из E-7 и DoD §52) не может работать честно.

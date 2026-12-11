@@ -116,14 +116,27 @@ const PlayArcRuntime = {
     /** Switch the presentation of THIS instance (same project, same game model). */
     setVariant(variantId, opts) {
         const report = Variant.activate(variantId, opts || {});
-        if (PlayArcRuntime._context) {
-            PlayArcRuntime._context.variant = variantId;
-            PlayArcRuntime._context.profile = Variant.profileOf(variantId);
-            PlayArcRuntime._context.url = PlayArcRuntime.urlFor(PlayArcRuntime._context.project, variantId);
-            PlayArcRuntime._context.gameplayHash = GameModel.gameplayHash();
-            if (GameModel.contractHash) PlayArcRuntime._context.contractHash = GameModel.contractHash();
-        }
+        PlayArcRuntime._noteVariant(variantId);
         return { ok: !(report && report.ok === false), context: PlayArcRuntime.context(), report: report };
+    },
+
+    /**
+     * Bookkeeping only: the context must name the variant that is ACTUALLY presented.
+     * Variant.activate() calls this too, so a conversion (Migration.convert), the editor's
+     * variant select and RenderProfile.set() cannot leave the context describing the old
+     * presentation while the scene already shows the new one. No re-activation here.
+     */
+    _noteVariant(variantId) {
+        const ctx = PlayArcRuntime._context;
+        if (!ctx || !variantId) return null;
+        ctx.variant = variantId;
+        ctx.profile = Variant.profileOf(variantId);
+        ctx.url = PlayArcRuntime.urlFor(ctx.project, variantId);
+        ctx.gameplayHash = GameModel.gameplayHash();
+        if (GameModel.contractHash) ctx.contractHash = GameModel.contractHash();
+        ctx.requestedVariant = variantId;
+        ctx.warnings = [];
+        return ctx;
     },
 
     /** Re-run start() with the current (or a new) variant — the editor's live preview. */
