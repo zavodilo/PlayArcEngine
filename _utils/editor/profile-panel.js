@@ -55,7 +55,10 @@ const ProfilePanel = {
         if (!Variant.has(id)) return;
         try {
             PlayArcRuntime.setVariant(id, { apply: false });
-            RenderProfile.apply({ skipCamera: true });
+            // The free editor camera is never stolen; in "Game camera" mode the viewpoint
+            // IS the variant's camera, so a switch must re-apply it (E-6).
+            const gameCamera = !!(ProfilePanel.lab && ProfilePanel.lab.mode === 'game');
+            RenderProfile.apply({ skipCamera: !gameCamera });
         } catch (e) {
             Toast.show('variant: ' + ((e && e.message) || e), true);
         }

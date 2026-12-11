@@ -96,8 +96,35 @@ const Lab = {
             btn.classList.toggle('active', btn.dataset.camera === this.mode);
         }
         this.camera.setFree(this.mode === 'free');
-        if (this.mode === 'game') this.camera.home();   // exactly the game's starting frame
+        if (this.mode === 'game') {
+            this.camera.home();          // constants baseline: the look-at point and zoom reset
+            this.applyVariantCamera();   // then the VARIANT's camera — that IS the game's frame
+        } else {
+            this.resetEditorCamera();
+        }
         this.renderHint();
+    },
+
+    /**
+     * The game camera is the ACTIVE VARIANT's camera: projection, orientation, limits and
+     * follow come from the semantic layer (profile defaults <- variant overrides), not from
+     * CAMERA_* alone — otherwise selecting the 2D variant would still preview a perspective
+     * view and the editor would lie about what the game shows. The free camera is untouched.
+     */
+    applyVariantCamera() {
+        if (typeof Camera === 'undefined' || typeof Variant === 'undefined') return false;
+        const id = Variant.currentId();
+        if (!id) return false;
+        Camera.applyConfig(Variant.effective(id).camera);
+        return true;
+    },
+
+    /** Back to the editor's own perspective flight camera (constants-driven). */
+    resetEditorCamera() {
+        this.camera.projection = 'perspective';
+        this.camera.applyConstants();
+        if (typeof this.camera._applyProjection === 'function') this.camera._applyProjection();
+        this.camera.home();
     },
 
     renderHint() {

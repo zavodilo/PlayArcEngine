@@ -295,6 +295,36 @@ try {
             if (s.uniqueColors16 <= 4) failures.push('editor: view looks blank');
             if (panes < 3) failures.push('editor: panes missing (' + panes + ')');
         }
+        // E-6: the editor's "Game camera" must show the VARIANT's camera (projection and
+        // orientation), not CAMERA_* alone — otherwise the 2D/isometric preview lies.
+        let variantCamera = null;
+        if (WANT_VARIANTS || WANT_VISUAL) {
+            variantCamera = await page.evaluate(() => {
+                const pick = (profile) => { const v = Variant.forProfile(profile); return v ? v.id : null; };
+                const click = (sel) => { const el = document.querySelector(sel); if (el) el.click(); };
+                const setV = (id) => {
+                    const sel = document.getElementById('variant-select');
+                    if (!sel) return;
+                    sel.value = id;
+                    sel.dispatchEvent(new Event('change'));
+                };
+                const snap = (want, extra) => Object.assign({
+                    want: want, variant: Variant.currentId(), profile: RenderProfile.id(),
+                    semantic: Camera.params().projection, engine: Lab.camera.projection, mode: Lab.mode
+                }, extra || {});
+                const out = { steps: [], ok: true };
+                const flat = pick('2d'), full = pick('full3d');
+                if (flat) { setV(flat); click('#camera-modes [data-camera="game"]'); out.steps.push(snap('orthographic')); }
+                if (full) { setV(full); out.steps.push(snap('perspective')); }
+                click('#camera-modes [data-camera="free"]');
+                out.steps.push(snap('perspective', { free: true }));
+                for (const st of out.steps) if (st.semantic !== st.want || st.engine !== st.want) out.ok = false;
+                return out;
+            });
+            note('editor variant camera: ' + (variantCamera.ok ? 'ok' : 'MISMATCH') + ' ' +
+                variantCamera.steps.map(s => s.profile + '=' + s.semantic + '/' + s.engine + (s.free ? ' (free)' : '')).join(', '));
+            if (!variantCamera.ok) failures.push('editor: the game camera does not follow the variant camera');
+        }
         const bad = errors.filter(e => !/glReadPixels/.test(e));
         if (WANT_RENDER && bad.length) failures.push('editor console: ' + bad.slice(0, 3).join(' | '));
         note('editor: ' + (bad.length ? 'ERRORS ' + bad.length : 'console clean'));
@@ -303,7 +333,7 @@ try {
             await page.screenshot({ path: shot });
             report.screenshots.push(shot);
         }
-        report.editor = { consoleErrors: bad, smoke: smokeEd };
+        report.editor = { consoleErrors: bad, smoke: smokeEd, variantCamera: variantCamera };
         await closePage();
     }
     edSrv.kill();
