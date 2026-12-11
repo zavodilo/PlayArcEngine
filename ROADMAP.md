@@ -204,10 +204,38 @@ full3d → снова 2D без бэкапа) и «критический арх
 
 ## Дельта-задачи (агентские сессии; правила заявок — в шапке)
 
-- [~] E-4 Скаффолд обязан проходить свой `check.mjs`: proof-of-architecture и тесты границы конверсии не должны зависеть от контента sample-проекта. — взято: 2026-12-11 18:39 UTC @zavodilo-agent4 (arena.ai).
+- [x] E-4 Скаффолд обязан проходить свой `check.mjs`: proof-of-architecture и тесты границы конверсии не должны зависеть от контента sample-проекта. — взято: 2026-12-11 18:39 UTC @zavodilo-agent4 (arena.ai).
   Обоснование: обещание набора «скаффолднутый проект проходит check.mjs из коробки» (3add3f7) сломано пайплайном E-3. Замер: `node tools/create-arcengine.mjs g --starter survival` (и `--starter empty`) → в целевом проекте `node tools/check.mjs --tests` даёт **191 tests, 181 pass, 6 FAIL**: `architecture-proof` (шаги 6/7/8/9/12: «Cannot read properties of undefined (reading 'logic')») и `conversion-kind` (все 3 теста). Причины две, обе — жёсткая привязка проверки к sample: (1) `tools/proof.mjs` берёт `spec.entities.find(type==='character') || spec.entities[0]`, а у стартеров `entities: []` (герой живёт в Scene-записях `Objects.js`); (2) `tests/conversion-kind.test.mjs` хардкодит id вариантов `arcengine-sample-2d` / `arcengine-sample-full3d`, которых в скаффолде нет (там `survival-*`). То есть любой пользователь, начавший игру со стартера, получает красный gate набора без всякой ошибки в своей игре.
   План: (1) `tools/proof.mjs` — сценарий добавляет ОДНУ сценарную сущность `proof-hero` В ПАМЯТЬ, если проект не поставляет сущностей (позиция из world.spawns/центра, роль из первого зарегистрированного role); файлы не пишутся, инвариант `noProjectCopies` и `gameplayFilesChanged: 0` сохраняются, шаг 1 честно помечает «scenario entity …: the project ships none»; (2) `tests/conversion-kind.test.mjs` — id вариантов берутся из проекта (`Variant.forProfile('2d'|'full3d')`, при отсутствии создаются в памяти через `createFromProfile`), значения variant-local state — непрозрачные метаданные, не имена сущностей sample; (3) `tests/scaffold.test.mjs` — регрессионный сторож: скаффолд survival запускает СВОЙ `check.mjs --tests` и обязан пройти (иначе фикс снова разъедется).
   ЗОНА ПРАВОК: `tools/proof.mjs`, `tests/conversion-kind.test.mjs`, `tests/scaffold.test.mjs`, `ROADMAP.md`. НЕ трогаю: `js/`, `libs/`, профили, варианты, скиллы, редактор (regen не нужен), стартеры (их `entities: []` — законный контент, проверка обязана быть к нему устойчива).
+  **СДЕЛАНО 2026-12-11 18:52 UTC @zavodilo-agent4.** Реализовано по плану, все 3 пункта.
+  (1) `tools/proof.mjs`: если проект не поставляет сущностей, сценарий добавляет `proof-hero`
+  (type `character`, позиция из `world.spawns[0]` или центра мира, роль — первый
+  зарегистрированный `assets[].role`, `logic.health = 100`) В КЛОН СПЕКА в памяти; шаг 6
+  защищён `hero.logic = hero.logic || {}` / `hero.components = hero.components || {}`.
+  Шаг 1 печатает «(scenario entity proof-hero: the project ships none)» и кладёт
+  `evidence.scenarioEntity` — отчёт не скрывает, что сущность сценарная. Файлы не пишутся:
+  `noProjectCopies` и `gameplayFilesChanged: 0` остались true/0.
+  (2) `tests/conversion-kind.test.mjs`: хелпер `kit()` резолвит id из проекта
+  (`Variant.forProfile('2d'|'full3d')`, иначе `createFromProfile(..., {by:'test'})` в памяти),
+  тесты используют `k.flat` / `k.full`; значения variant-local state — непрозрачные
+  `entity-a`/`entity-b`, а не имена сущностей sample.
+  (3) `tests/scaffold.test.mjs`: сторож усилен — скаффолд survival гоняет СВОЙ
+  `tools/check.mjs --tests` (все скопированные тесты, а не выборка из трёх файлов); добавлен
+  тест empty-стартера: `entities: []` подтверждается регэкспом, свой check проходит, и
+  `tools/proof.mjs --json` в целевом проекте даёт `ok: true`,
+  `steps[0].evidence.scenarioEntity === 'proof-hero'`, `noProjectCopies`, `gameplayFilesChanged: 0`.
+  ЗАМЕРЫ: до фикса в скаффолде survival/empty — `191 tests, 181 pass, 6 FAIL`
+  (architecture-proof 10/12/13, conversion-kind 37/38/39); после — `191 tests, 187 pass,
+  0 fail, 4 skipped` (скипы — скаффолд-зависимые тесты, которых нет в собранной игре).
+  В ките: `node tools/check.mjs --all` — **EXIT 0, «Всё прошло.», 0 FAIL**: types игры и
+  редактора, **192 tests** (+1 новый), skills-sync 36 скиллов, манифест сцены, drift
+  профилей/вариантов, цепочка лицензий, матрица профилей и 9 конверсий (ids/contract/
+  gameplay/save schema same), headless render + visual, **все 5 вариантов в живом браузере**
+  (2d sprite/topdown flat · 2.5d billboard/isometric stylized · isometric3d model/isometric ·
+  lowpoly3d model perspective/orbit · full3d model perspective/thirdPerson realistic),
+  перф-бюджет breaches=[] (drawCalls 235, triangles 163390, textureMB 5.4).
+  `node tools/arc.mjs proof` — PROOF PASSED 12/12, 7 инвариантов ok.
 
 - [x] E-2 Проверка пайплайна живым браузером: слепые чтения движка через `window.*` в `SceneAPI` (`Kit.fps()` ≡ 0, `Scene.inspect()` без линта) и ложный «missing asset» для объявленного `primitive` в плане миграции. — взято: 2026-11-05 21:28 UTC @zavodilo-agent3 (arena.ai).
   Обоснование: два дефекта, которые видны только на живой игре, а не в headless-модели.

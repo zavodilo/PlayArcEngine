@@ -69,9 +69,25 @@ export function runProof(opts = {}) {
     let spec = null;
     let presentation = null;
     let author = null;
+    let scenarioEntity = null;
     step('Create a game (one Master Project, one Game Model)', () => {
         const kit = bootPipeline({ root, quiet: true });
         spec = clone(kit.GAME_SPEC);
+        // The proof must hold for ANY project on the kit, including a blank starter whose
+        // model ships no entities yet. The scenario then adds one IN MEMORY: nothing is
+        // written to disk and the shipped source is untouched (noProjectCopies still holds).
+        if (!Array.isArray(spec.entities) || !spec.entities.length) {
+            const spawn = (spec.world && spec.world.spawns && spec.world.spawns[0]) || null;
+            const size = (spec.world && spec.world.size) || { width: 1024, height: 1024 };
+            spec.entities = [{
+                id: 'proof-hero', type: 'character', name: 'Proof hero',
+                position: spawn ? { x: spawn.x || 0, y: spawn.y || 0, z: spawn.z || 0 }
+                    : { x: size.width / 2, y: 0, z: size.height / 2 },
+                logic: { health: 100 }, components: {},
+                visual: { role: (spec.assets && spec.assets[0] && spec.assets[0].role) || null }
+            }];
+            scenarioEntity = 'proof-hero';
+        }
         const pres = collectPresentation(root);
         presentation = {
             project: pres.project ? clone(pres.project) : { id: spec.id, name: spec.title, defaultVariant: null, profiles: kit.RENDER_PROFILES.order.slice(), variants: [] },
@@ -82,8 +98,9 @@ export function runProof(opts = {}) {
         author = kit;
         kit.PlayArcRuntime.start({ spec, variants: presentation, instance: 'author' });
         return {
-            detail: spec.id + ' — ' + kit.GameModel.entities.length + ' entities, contract ' + kit.GameModel.contractHash(),
-            evidence: { project: spec.id, entities: kit.GameModel.entities.map(e => e.id), gameplayHash: kit.GameModel.gameplayHash(), saveSchemaHash: kit.Save.schemaHash() }
+            detail: spec.id + ' — ' + kit.GameModel.entities.length + ' entities, contract ' + kit.GameModel.contractHash() +
+                (scenarioEntity ? ' (scenario entity ' + scenarioEntity + ': the project ships none)' : ''),
+            evidence: { project: spec.id, entities: kit.GameModel.entities.map(e => e.id), scenarioEntity: scenarioEntity, gameplayHash: kit.GameModel.gameplayHash(), saveSchemaHash: kit.Save.schemaHash() }
         };
     });
 
@@ -152,6 +169,9 @@ export function runProof(opts = {}) {
         spec.rules['movement.dash'] = { id: 'movement.dash', description: 'A short burst of speed with a cooldown', params: { speed: 14, durationSec: 0.18, cooldownSec: 1.2 } };
         spec.systems.push({ id: 'dash', phase: 'logic', description: 'dash burst and cooldown' });
         const hero = spec.entities.find(e => e.type === 'character') || spec.entities[0];
+        assert(hero, 'the scenario needs one entity to carry the dash ability');
+        hero.logic = hero.logic || {};
+        hero.components = hero.components || {};
         hero.logic.dashCooldown = 0;
         hero.logic.dashSpeed = 14;
         hero.components.Movement = Object.assign({}, hero.components.Movement, { dash: true });

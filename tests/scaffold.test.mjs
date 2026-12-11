@@ -61,10 +61,37 @@ test('скаффолд: проект получает СВОЮ презента�
     // no drift: the generated runtime file matches the disk canon
     const check = spawnSync(process.execPath, ['tools/variants.mjs', '--check'], { cwd: dir, encoding: 'utf8' });
     assert.equal(check.status, 0, check.stdout + check.stderr);
-    // and the copied pipeline tests pass in the new project as they are
-    const tests = spawnSync(process.execPath, ['--test', 'tests/variants.test.mjs', 'tests/core-model.test.mjs', 'tests/pipeline-layers.test.mjs'],
-        { cwd: dir, encoding: 'utf8' });
-    assert.equal(tests.status, 0, (tests.stdout || '').split('\n').filter(l => /^not ok/.test(l)).join('\n') + tests.stderr);
+    // THE promise of the scaffold: the generated game passes its OWN check.mjs out of the
+    // box — every copied test, not a hand-picked subset. Regression E-4: the proof of
+    // architecture and the conversion-boundary tests used to assume the kit sample's
+    // content (an entity to carry the dash, ids 'arcengine-sample-*'), so every starter
+    // failed 6 tests in a project whose own code was perfectly fine.
+    const tests = spawnSync(process.execPath, ['tools/check.mjs', '--tests'], { cwd: dir, encoding: 'utf8' });
+    const notOk = (tests.stdout || '').split('\n').filter(l => /^not ok/.test(l)).join('\n');
+    assert.equal(tests.status, 0, notOk + '\n' + (tests.stderr || ''));
+    assert.ok(!/^not ok/m.test(tests.stdout || ''), 'the scaffolded project has failing tests:\n' + notOk);
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// The blank starter is the harsher case: NO entities at all in the game model. The pipeline
+// checks must still hold (the proof adds its scenario entity in memory, never on disk).
+test('скаффолд: empty-стартер (модель без сущностей) тоже проходит свой check.mjs', { skip: NO_SCAFFOLD }, () => {
+    const dir = tmp();
+    const r = cli([dir, '--starter', 'empty']);
+    assert.equal(r.status, 0, r.stderr);
+    const spec = fs.readFileSync(path.join(dir, 'js', 'GameSpec.js'), 'utf8');
+    assert.match(spec, /entities:\s*\[\s*\]/, 'the blank starter really ships no entities');
+    const tests = spawnSync(process.execPath, ['tools/check.mjs', '--tests'], { cwd: dir, encoding: 'utf8' });
+    const notOk = (tests.stdout || '').split('\n').filter(l => /^not ok/.test(l)).join('\n');
+    assert.equal(tests.status, 0, notOk + '\n' + (tests.stderr || ''));
+    // and the proof of architecture runs there, honestly reporting the scenario entity
+    const proof = spawnSync(process.execPath, ['tools/proof.mjs', '--json'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(proof.status, 0, proof.stderr);
+    const report = JSON.parse(proof.stdout);
+    assert.equal(report.ok, true, (report.failures || []).join(' | '));
+    assert.equal(report.steps[0].evidence.scenarioEntity, 'proof-hero');
+    assert.equal(report.invariants.noProjectCopies, true);
+    assert.equal(report.invariants.gameplayFilesChanged, 0);
     fs.rmSync(dir, { recursive: true, force: true });
 });
 
