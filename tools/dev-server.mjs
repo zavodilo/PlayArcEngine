@@ -154,22 +154,30 @@ const server = http.createServer(async (req, res) => {
   fs.createReadStream(filePath).pipe(res);
 });
 
-// port busy -> try the next one, up to +20
+// port busy -> try the next one, up to +20.
+// The handlers are named and REMOVED on retry: server.listen(port, host, cb) registers cb as
+// a 'listening' listener, and a failed attempt does not drop it — without the removal every
+// queued callback fires on the successful bind and the first one prints the WRONG (busy)
+// port. The URL is built from server.address().port, i.e. what is really served.
 function listen(port, attempt = 0) {
-  server.once('error', err => {
+  const onError = err => {
+    server.removeListener('listening', onListening);
     if (err.code === 'EADDRINUSE' && attempt < 20) {
       console.log(`${C.dim}  порт ${port} занят, пробую ${port + 1}${C.r}`);
       return listen(port + 1, attempt + 1);
     }
     console.error(`${C.red}Не удалось поднять сервер: ${err.message}${C.r}`);
     process.exit(1);
-  });
-  server.listen(port, HOST, async () => {
+  };
+  const onListening = async () => {
+    server.removeListener('error', onError);
+    const bound = server.address();
+    const actualPort = (bound && bound.port) || port;
     const shownHost = (HOST === '0.0.0.0' || HOST === '::') ? 'localhost' : HOST;
-    const addr = `http://${shownHost}:${port}/${QUERY}`;
+    const addr = `http://${shownHost}:${actualPort}/${QUERY}`;
     console.log(`\n${C.cyn}${C.b}  ArcEngine${C.r} ${C.dim}— dev server${C.r}`);
     console.log(`${C.dim}  ${'-'.repeat(46)}${C.r}`);
-    console.log(`  ${C.grn}${C.b}${addr}${C.r}`);
+    console.log(`  ${addr}`);   // plain: tools and the browser pane parse this exact URL
     if (HOST !== '127.0.0.1') console.log(`  ${C.dim}bind: ${HOST}${C.r}`);
     if (argVariant) console.log(`  ${C.dim}вариант: ${argVariant}${C.r}`);
     console.log(`${C.dim}  корень: ${ROOT}${C.r}`);
@@ -181,7 +189,10 @@ function listen(port, attempt = 0) {
       const args = process.platform === 'win32' ? ['/c', 'start', '', addr] : [addr];
       execFile(cmd, args, () => {});
     }
-  });
+  };
+  server.once('error', onError);
+  server.once('listening', onListening);
+  server.listen(port, HOST);
 }
 
 listen(PORT_BASE);
