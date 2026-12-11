@@ -56,6 +56,7 @@ const GameModel = {
         const scenes = GameModel.scenes();
         GameModel.activeScene = (scenes.find(x => x.kind === 'gameplay') || scenes[0] || { id: null }).id;
         GameModel._t = 0;
+        GameModel.revision++;
         return GameModel.inspect();
     },
 
@@ -64,9 +65,18 @@ const GameModel = {
         GameModel.spec = null; GameModel.world = null; GameModel.entities = [];
         GameModel._systems = new Map(); GameModel._rules = new Map();
         GameModel.progression = null; GameModel.activeScene = null; GameModel._t = 0;
+        GameModel.revision++;
     },
 
     booted() { return !!GameModel.spec; },
+
+    /**
+     * Composition revision: bumped whenever the ENTITY SET changes (add/remove/boot).
+     * The presentation layer compares it per frame (VisualEntity.syncIfChanged) so a game
+     * that spawns, picks up or removes entities is followed by the scene without anyone
+     * calling RenderProfile.apply() again. Reading the model never bumps it.
+     */
+    revision: 0,
 
     // --- entities -------------------------------------------------------------------
 
@@ -109,6 +119,7 @@ const GameModel = {
         GameModel.entities.push(e);
         GameModel.spec.entities = GameModel.spec.entities || [];
         GameModel.spec.entities.push(e.snapshot());
+        GameModel.revision++;
         return e;
     },
 
@@ -121,6 +132,7 @@ const GameModel = {
             const j = GameModel.spec.entities.findIndex(s => s.id === id);
             if (j >= 0) GameModel.spec.entities.splice(j, 1);
         }
+        GameModel.revision++;
         return true;
     },
 

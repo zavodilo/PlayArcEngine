@@ -128,6 +128,9 @@ const Visual3D = {
         let lift = null;
         if (params && Camera3D.SIDE_MODES.includes(params.mode) && o.target) lift = (o.target.y || 0) + Camera3D.SIDE_EYE_PX * 0.5;
         Camera3D.update(ctx.camera, params, { lift: lift });
+        // The model may have changed this frame (a spawn, a pickup, a removal): follow it
+        // before placing anything. Cheap — two comparisons when nothing changed (E-8).
+        if (typeof VisualEntity !== 'undefined' && typeof VisualEntity.syncIfChanged === 'function') VisualEntity.syncIfChanged();
         // logical transform -> visual transform
         for (const [id, obj] of Visual3D._objects) Visual3D._place(id, obj);
         return true;

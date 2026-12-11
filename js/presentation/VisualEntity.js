@@ -28,6 +28,10 @@ const VisualEntity = {
     _backend: null,
     /** The world presentation currently on screen (ground/tiles/terrain). */
     worldBinding: null,
+    /** What the last sync() presented: the cheap per-frame change detector. */
+    _lastSync: { revision: -1, profile: null, variant: null, count: -1 },
+    /** How many times sync() actually ran (tests and reports: no redundant re-syncs). */
+    syncs: 0,
     /** Default sprite size in world px (Constants.js PROFILE_SPRITE_*). */
     get SPRITE_H() { return (typeof PROFILE_SPRITE_HEIGHT !== 'undefined' && PROFILE_SPRITE_HEIGHT > 0) ? PROFILE_SPRITE_HEIGHT : 96; },
     get SPRITE_ASPECT() { return (typeof PROFILE_SPRITE_ASPECT !== 'undefined' && PROFILE_SPRITE_ASPECT > 0) ? PROFILE_SPRITE_ASPECT : 0.75; },
@@ -176,6 +180,8 @@ const VisualEntity = {
             else report.deferred.push(id);
         }
         report.bindings = VisualEntity._bindings.size;
+        VisualEntity._lastSync = { revision: (typeof GameModel !== 'undefined' && GameModel.revision) || 0, profile: c.id, variant: c.variant || null, count: list.length };
+        VisualEntity.syncs++;
         return report;
     },
 
@@ -215,6 +221,25 @@ const VisualEntity = {
             if (e) e.visualBinding = binding.entityId;
         }
         return binding;
+    },
+
+    /**
+     * Follow the model in the frame loop: re-sync ONLY when the entity set, the profile or
+     * the variant changed since the last sync. Two comparisons on a quiet frame — this is
+     * what makes spawns, pickups and removals appear without a full RenderProfile.apply()
+     * (which would re-apply camera, lighting and the world and steal the editor's camera).
+     * @returns {any | null} the sync report, or null when nothing changed
+     */
+    syncIfChanged(opts) {
+        if (typeof GameModel === 'undefined' || !GameModel.booted()) return null;
+        const o = opts || {};
+        const cfg = o.config || (typeof RenderProfile !== 'undefined' ? RenderProfile.config() : null);
+        const profile = cfg ? cfg.id : null;
+        const variant = cfg ? (cfg.variant || null) : null;
+        const rev = GameModel.revision || 0;
+        const last = VisualEntity._lastSync;
+        if (last.revision === rev && last.profile === profile && last.variant === variant && last.count === GameModel.entities.length) return null;
+        return VisualEntity.sync(GameModel.entities, cfg, o);
     },
 
     /** Bind one entity (a spawn mid-frame). */
