@@ -62,7 +62,8 @@ function startGame() {
         boot = PlayArcRuntime.start({});
         window.app.runtime = boot.context;
     } catch (e) {
-        showBootError('PlayArcRuntime: ' + ((e && e.message) || e));
+        const msg = String((e && e.message) || e);
+        showBootError(/^PlayArcRuntime:/.test(msg) ? msg : 'PlayArcRuntime: ' + msg);
         return;
     }
     Input.attach(window);

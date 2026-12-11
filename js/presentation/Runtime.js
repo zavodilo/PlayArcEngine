@@ -27,6 +27,8 @@ const PlayArcRuntime = {
     /** @type {any | null} the report of the last start() */
     lastReport: null,
     started: false,
+    /** @type {any | null} set when a requested variant could not be honoured (see _resolveVariant) */
+    _resolveFallback: null,
 
     /**
      * Boot (or re-boot) the project with a variant.
@@ -54,7 +56,7 @@ const PlayArcRuntime = {
         // 4. which variant does THIS instance present?
         const q = PlayArcRuntime.fromQuery(o.query !== undefined ? o.query : PlayArcRuntime.query());
         const wanted = o.variant || q.variant || o.profile || PlayArcRuntime.defaultVariant(q.project);
-        const variantId = PlayArcRuntime._resolveVariant(wanted, o.profile || q.profile);
+        const variantId = PlayArcRuntime._resolveVariant(wanted, o.profile || q.profile, { strict: !!o.strict });
         const project = (Variant.project && Variant.project.id) || spec.id;
         if (q.project && q.project !== project) {
             console.warn('PlayArcRuntime: the URL asks for project ' + JSON.stringify(q.project) + ', this project is ' + JSON.stringify(project) + ' — using ' + project);
@@ -86,7 +88,13 @@ const PlayArcRuntime = {
             // LIVE model state, so two tabs of one project diverge as soon as the game plays.
             contractHash: GameModel.contractHash ? GameModel.contractHash() : null,
             saveSchemaHash: Save.schemaHash(),
-            headless: typeof RenderProfile !== 'undefined' ? RenderProfile.isHeadless() : true
+            headless: typeof RenderProfile !== 'undefined' ? RenderProfile.isHeadless() : true,
+            // What was ASKED for, and what happened when it could not be honoured: a shared
+            // link to a variant this project does not have must still run the game.
+            requestedVariant: PlayArcRuntime._resolveFallback ? PlayArcRuntime._resolveFallback.requested : variantId,
+            warnings: PlayArcRuntime._resolveFallback
+                ? ['unknown variant ' + JSON.stringify(PlayArcRuntime._resolveFallback.requested) + ' — presenting ' + JSON.stringify(variantId)]
+                : []
         };
         PlayArcRuntime.started = true;
         const out = {
@@ -95,6 +103,7 @@ const PlayArcRuntime = {
             model: GameModel.inspect(),
             variants: Variant.list().map(v => ({ id: v.id, profile: v.profile, enabled: v.enabled })),
             report: report,
+            warnings: PlayArcRuntime._context.warnings.slice(),
             ms: Math.round((PlayArcRuntime._now() - t0) * 100) / 100
         };
         PlayArcRuntime.lastReport = out;
@@ -131,8 +140,16 @@ const PlayArcRuntime = {
         return true;
     },
 
-    /** An explicit variant id, a profile id (its variant is created on demand) or the default. */
-    _resolveVariant(wanted, profileHint) {
+    /**
+     * An explicit variant id, a profile id (its variant is created on demand) or the default.
+     * An unknown id is NOT fatal by default: a shared/typo'd link (?variant=…) falls back to
+     * the project default with a warning, exactly like a missing asset falls back instead of
+     * breaking the scene. opts.strict keeps the throw for CLI/agent calls that must not
+     * silently present something else.
+     */
+    _resolveVariant(wanted, profileHint, opts) {
+        const o = opts || {};
+        PlayArcRuntime._resolveFallback = null;
         if (wanted && Variant.has(wanted)) return wanted;
         const pid = profileHint || (wanted && RenderProfile.isKnown(wanted) ? wanted : null);
         if (pid) {
@@ -144,7 +161,12 @@ const PlayArcRuntime = {
             // an unknown id that looks like "<project>-<profile>" still resolves
             const m = String(wanted).match(/(2\.5d|isometric3d|lowpoly3d|full3d|2d)$/);
             if (m) return Variant.createFromProfile(m[1], { id: String(wanted), by: 'runtime' }).id;
-            throw new Error('PlayArcRuntime: unknown variant ' + JSON.stringify(wanted) + ' (variants: ' + Variant.ids().join(', ') + ')');
+            const msg = 'unknown variant ' + JSON.stringify(wanted) + ' (variants: ' + Variant.ids().join(', ') + ')';
+            const fallback = Variant.defaultId();
+            if (o.strict || !fallback) throw new Error('PlayArcRuntime: ' + msg);
+            console.warn('PlayArcRuntime: ' + msg + ' — presenting the project default ' + JSON.stringify(fallback));
+            PlayArcRuntime._resolveFallback = { requested: String(wanted), resolved: fallback, reason: 'unknown variant' };
+            return fallback;
         }
         const def = Variant.defaultId();
         if (!def) throw new Error('PlayArcRuntime: the project has no variants (Variant.createAll() creates one per profile)');
