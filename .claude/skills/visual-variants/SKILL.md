@@ -98,3 +98,30 @@ node tools/arc.mjs variant state <id> --clear
 selection and scroll per variant. It is stripped from `Variant.toSpec()` (the files under
 `presentation/variants/`), never enters `GameModel.contractHash()` and never enters a save.
 `.variant-state/` is gitignored: it is runtime metadata, not a copy of the game.
+
+## A complete reference game: the `robot` starter
+
+When the user asks for "a game about a robot fighting enemies, collecting weapons and
+completing quests, in all five visual versions" (the Definition of Done request), do not
+invent a project layout — scaffold the one that already proves it:
+
+```
+node tools/create-arcengine.mjs robot-quest --starter robot
+cd robot-quest
+node tools/arc.mjs validate --all      # five variants: load, entities, assets, camera, save
+node tools/arc.mjs proof               # 12 steps, 7 invariants, gameplayFilesChanged 0
+node tools/arc.mjs run --all           # five tabs, ONE source tree
+```
+
+What it contains: `js/GameSpec.js` (one model: robot + three drones + pistol + door + crate,
+a logical map with rooms/door/loot/exit trigger, rules for combat/energy/pickup/quests/xp,
+nine systems, four scenes with per-scene presentation presets, the shared asset registry with
+a variant per profile, one UI definition, audio cues, input actions, progression with three
+quests, the save schema) and `js/Game.js` (the gameplay, semantic layer only). Its 2D art is
+generated placeholders — replacing `assets/visual/2d/*.png` changes no gameplay line.
+
+Use it as the pattern for a new game: entities with stable ids and `logic`, roles instead of
+file paths in `visual`, systems declared in the spec and implemented in `Game.js`, and
+nothing renderer-specific anywhere in gameplay. `tests/robot-starter.test.mjs` plays it
+headlessly (pickup, combat, quests, door) and converts 2D -> Full 3D asserting that kills, xp,
+quests, inventory, entity ids, the contract hash and the save schema are unchanged.

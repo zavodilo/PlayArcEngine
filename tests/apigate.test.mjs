@@ -15,8 +15,11 @@ const AGENT_FACING = [
     'js/Game.js', 'js/core/SceneAPI.js', 'js/core/Physics.js',
     'scaffold/starters/empty/js/Game.js',
     'scaffold/starters/survival/js/Game.js',
+    'scaffold/starters/robot/js/Game.js',
+    'scaffold/starters/robot/js/GameSpec.js',
     'scaffold/starters/empty/js/Objects.js',
-    'scaffold/starters/survival/js/Objects.js'
+    'scaffold/starters/survival/js/Objects.js',
+    'scaffold/starters/robot/js/Objects.js'
 ].filter((rel) => fs.existsSync(path.join(ROOT, rel)));
 
 test('агентский код не обходит semantic API: pc. только в engine-слое', () => {
@@ -29,7 +32,7 @@ test('агентский код не обходит semantic API: pc. тольк
 });
 
 test('стартеры не пользуют Math.random (детерминизм: Scene.random)', () => {
-    for (const rel of ['scaffold/starters/survival/js/Game.js', 'scaffold/starters/empty/js/Game.js']) {
+    for (const rel of ['scaffold/starters/survival/js/Game.js', 'scaffold/starters/empty/js/Game.js', 'scaffold/starters/robot/js/Game.js']) {
         if (!fs.existsSync(path.join(ROOT, rel))) continue;   // no scaffold/ in a built game
         assert.ok(!read(rel).includes('Math.random'), rel);
     }

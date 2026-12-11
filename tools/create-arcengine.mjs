@@ -1,11 +1,11 @@
 // ============================================================================
 //  create-arcengine — scaffold a new game on the kit (ROADMAP phase C)
 // ----------------------------------------------------------------------------
-//  node tools/create-arcengine.mjs <target-dir> [--starter kit|empty|survival]
+//  node tools/create-arcengine.mjs <target-dir> [--starter kit|empty|survival|robot]
 //                                   [--no-skills] [--overwrite]
 //
 //  Copies the whole kit (game, editor, tools, tests, skills canon) into <target-dir>,
-//  overlays the starter's js/ files, regenerates the agent skill copies inside the
+//  overlays the starter's js/ (and assets/, when it ships art), regenerates the agent skill copies inside the
 //  target (tools/sync-skills.mjs) unless --no-skills, and prints the next steps.
 //  No npm, no build step: the target runs with `node tools/dev-server.mjs` alone.
 //
@@ -13,6 +13,8 @@
 //    kit      — the kit as is (sample Game.js, mill + character)   [default]
 //    empty    — blank scene: no objects, no logic, title HUD only
 //    survival — waves of wanderers chase the hero; Scene API + HUD by data
+//    robot    — Robot Quest: the Definition of Done game (combat, pickups, quests,
+//               inventory, progression, saves) on ONE Game Model with FIVE variants
 // ============================================================================
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,7 +37,7 @@ const OVERWRITE = flag('overwrite');
 
 const die = (m) => { console.error('create-arcengine: ' + m); process.exit(1); };
 if (!target) die('target directory required: node tools/create-arcengine.mjs my-game');
-if (!['kit', 'empty', 'survival'].includes(starter)) die('unknown starter ' + starter);
+if (!['kit', 'empty', 'survival', 'robot'].includes(starter)) die('unknown starter ' + starter);
 if (fs.existsSync(target)) {
     const entries = fs.readdirSync(target);
     if (entries.length && !OVERWRITE) die(target + ' is not empty (pass --overwrite)');
@@ -68,6 +70,23 @@ if (starter !== 'kit') {
     for (const f of fs.readdirSync(path.join(sdir, 'js'))) {
         fs.copyFileSync(path.join(sdir, 'js', f), path.join(target, 'js', f));
         files++;
+    }
+    // A starter may ship its own art (the robot starter's generated 2D placeholders).
+    // Copy it over the kit's assets/ — still ONE source tree, no project copies.
+    const sassets = path.join(sdir, 'assets');
+    if (fs.existsSync(sassets)) {
+        const copyTree = (rel) => {
+            const src = path.join(sassets, rel);
+            for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+                const r = rel ? rel + '/' + e.name : e.name;
+                if (e.isDirectory()) { copyTree(r); continue; }
+                const dest = path.join(target, 'assets', r);
+                fs.mkdirSync(path.dirname(dest), { recursive: true });
+                fs.copyFileSync(path.join(sassets, r), dest);
+                files++;
+            }
+        };
+        copyTree('');
     }
 }
 
@@ -106,7 +125,14 @@ fs.writeFileSync(path.join(target, 'STARTER.md'),
         ? 'The kit as is: sample Game.js (Run button, energy bar), mill + character.\n'
         : starter === 'empty'
             ? 'Blank scene: no objects, no logic. Spawn from code or an agent:\n`Scene.spawn(\'assets/models/mill.fbx\', { kind: \'prop\', x: 900, y: 900 })`.\n'
-            : 'Survival skeleton: waves of wanderers chase the hero (Scene API), stamina HUD by data.\n') +
+            : starter === 'robot'
+                ? 'Robot Quest — the Definition of Done game: a robot fights three drones, picks up a pistol,\n' +
+                  'clears the room, opens the bulkhead door and reaches the exit. Combat, pickups, quests,\n' +
+                  'inventory, progression and autosave all live in the ONE shared game model (js/GameSpec.js);\n' +
+                  'js/Game.js uses only the semantic layer, so all FIVE visual variants play identically.\n' +
+                  'Controls: WASD move · Shift run · Space attack · E interact · V next variant · K save · L load.\n' +
+                  '2D art is generated placeholders (tools/placeholder.mjs) — replace them without touching gameplay.\n'
+                : 'Survival skeleton: waves of wanderers chase the hero (Scene API), stamina HUD by data.\n') +
     '\nRun: `node tools/dev-server.mjs` (game), `node _utils/editor/server.mjs` (editor),\n' +
     '`node tools/check.mjs` (types + tests + skills sync). Agents start from AGENTS.md / CLAUDE.md.\n' +
     '\nThe game model lives in js/GameSpec.js; `node tools/arc.mjs variants` refreshes project.json\n' +

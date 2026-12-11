@@ -98,15 +98,28 @@ Gameplay code never sees a renderer: `GameModel`, `Entity`, `World`, `Input`, `G
 ## Starting your own game on the kit
 
 ```
-node tools/create-arcengine.mjs my-game --starter survival   # or empty | kit
+node tools/create-arcengine.mjs my-game --starter robot      # or survival | empty | kit
 cd my-game && node tools/dev-server.mjs
 ```
 
 The scaffold copies the whole kit (game, editor, tools, tests, skills), overlays the
-starter's `js/` files and regenerates the agent skill copies inside the target
-(`--no-skills` to skip). No npm and no build step in the target, ever.
+starter's `js/` (and its `assets/`, when it ships art) and regenerates the agent skill copies
+inside the target (`--no-skills` to skip). No npm and no build step in the target, ever.
 Starters: `kit` (sample as is), `empty` (blank scene), `survival` (waves chase the hero
-through the Scene API — a working reference of the semantic layer).
+through the Scene API), `robot` (**Robot Quest** — the Definition of Done game).
+
+`robot` is a complete small game on ONE shared game model: a robot fights three drones,
+picks a pistol up, clears the room, unlocks the bulkhead door and reaches the exit — combat,
+pickups, quests, inventory, progression and autosave, all through the semantic layer
+(`Input`, `World`, `GameModel`, `GameAnimation`, `GameAudio`, `Save`, `UI`). It scaffolds with
+five variants, one per render profile, and its own generated 2D placeholder art:
+
+```
+node tools/create-arcengine.mjs robot-quest --starter robot
+cd robot-quest && node tools/arc.mjs run --all      # five tabs, one source tree
+node tools/arc.mjs validate --all                   # every variant: load/assets/camera/save
+node tools/arc.mjs proof                            # one game -> many variants -> many instances
+```
 
 ## AI-native workflow
 

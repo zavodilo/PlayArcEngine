@@ -250,10 +250,58 @@ full3d → снова 2D без бэкапа) и «критический арх
   редактора, матрица профилей и 9 конверсий, headless render/visual/variants/performance,
   сторож камеры редактора зелёный, перф-бюджет breaches=[].
 
-- [~] E-7 Стартер `robot` — игра из Definition of Done (§52 ТЗ): робот, враги, оружие, квесты, инвентарь, прогрессия и сейв на ОДНОМ Game Model с пятью вариантами. — взято: 2026-12-11 19:24 UTC @zavodilo-agent4 (arena.ai).
+- [x] E-7 Стартер `robot` — игра из Definition of Done (§52 ТЗ): робот, враги, оружие, квесты, инвентарь, прогрессия и сейв на ОДНОМ Game Model с пятью вариантами. — взято: 2026-12-11 19:24 UTC @zavodilo-agent4 (arena.ai).
   Обоснование: пайплайн собран и доказан (proof 12/12, матрица, 5 вариантов в браузере), но sample-проект набора — витрина из двух сущностей (character + mill), а стартеры `empty`/`survival` несут либо пустую модель (`entities: []`), либо волны на Scene-записях. Definition of Done ТЗ требует ровно другого: «Create a game about a robot fighting enemies, collecting weapons and completing quests … create all five visual variants … one Master Project, one shared Game Model … validate and launch all five». Сейчас такой игры в наборе нет: агенту нечего показать пользователю как готовый результат §52, а проверка «квесты/бой/инвентарь/прогрессия переживают конверсию» гоняется на модели без этих систем.
   План: (1) `scaffold/starters/robot/js/GameSpec.js` — id `robot-quest`: сущности со стабильными id (`robot`, `enemy_001..003`, `weapon_pistol`, `door_001`, `crate_001`), мир с комнатами/стенами/лутом/триггером/спавнами, правила (бой, дальность, квесты, энергия, подбор, опыт), системы (input, movement, combat, enemy-ai, pickups, quests, progression, animation, hud), сцены (gameplay, main-menu 2d, map isometric3d, inventory 2d), реестр ролей с вариантами на все 5 профилей, UI-определение, audio cues, input actions, progression, saveState; (2) `js/Game.js` стартера — только семантический слой (Input.axis/World.blocked/GameAnimation/GameAudio/Save/UI/GameModel.system), бой/ИИ/подбор/квесты/опыт/автосейв; (3) `js/UILayout.js` + `js/Objects.js` стартера; (4) `tools/create-arcengine.mjs` — оверлей стартера копирует и `assets/` (если есть), список стартеров пополняется `robot`, STARTER.md описывает его; (5) сгенерированные 2D-плейсхолдеры `scaffold/starters/robot/assets/visual/2d/*.png` (`tools/placeholder.mjs`, node:zlib, ноль зависимостей); (6) `tests/scaffold.test.mjs` — скаффолд robot проходит СВОЙ check.mjs, `validate --all` даёт 5 ok, proof проходит, квест/бой/инвентарь переживают конверсию 2d→full3d (ids/contract/saveSchema те же); (7) README/USER_GUIDE — стартер упомянут.
   ЗОНА ПРАВОК: `scaffold/starters/robot/**`, `tools/create-arcengine.mjs`, `tests/scaffold.test.mjs`, `README.md`, `USER_GUIDE.md`, `ROADMAP.md`. НЕ трогаю: `js/` кита, `libs/`, движок, профили/варианты sample, скиллы (regen не нужен), редактор.
+  **СДЕЛАНО 2026-12-11 19:47 UTC @zavodilo-agent4.** Реализовано по плану; зона правок
+  расширена двумя пунктами, без которых стартер не был бы честным: `tests/apigate.test.mjs`
+  (новый стартер обязан проходить тот же API-гейт) и `claude/skills/visual-variants/SKILL.md`
+  (+ regen копий) — агент должен находить готовый DoD-пример, а не изобретать layout.
+  (1) `scaffold/starters/robot/js/GameSpec.js` — id `robot-quest`: 7 сущностей со стабильными id
+  (`robot`, `enemy_001..003`, `weapon_pistol`, `door_001`, `crate_001`), логическая карта
+  32×32 (комнаты, стена-разделитель с дверным проёмом, лут, вода, триггер выхода, 4 спавна,
+  2 зоны), 7 правил, 9 систем, 4 сцены (gameplay; main-menu 2d; map isometric3d; inventory 2d),
+  реестр из 8 ролей с вариантами на все 5 профилей, одно UI-определение (7 элементов),
+  4 audio cue, 7 input actions, прогрессия с 3 квестами, save schema v1.
+  (2) `js/Game.js` — только семантический слой: Input.axis/pressed/on, World.blocked/
+  triggersAt/setTileWorld, GameModel.system/need/find/param/remove/progression,
+  GameAnimation.play, GameAudio.at/play, Save.save/load, UI.get, Coords. Бой с кулдауном и
+  уроном от оружия, ИИ (aggro/chase/contact), подбор (пистолет исчезает из модели И из сцены —
+  E-8), квесты (kills/weapons/exit), опыт/уровни/unlocks, дверь открывается по квесту,
+  автосейв, тосты, переключение варианта клавишей V с проверкой contractHash.
+  (3) `js/UILayout.js` и `js/Objects.js` записаны ФОРМАТТЕРАМИ РЕДАКтора (`formatUI`/
+  `formatObjects` из `_utils/editor/save.mjs`) — байт-в-байт как сохраняет редактор (тесты
+  формата иначе падают в скаффолде); Objects.js пуст намеренно: сущностями владеет модель.
+  (4) `tools/create-arcengine.mjs`: стартер `robot` в списке, оверлей копирует и `assets/`
+  стартера (рекурсивно), STARTER.md описывает игру и управление.
+  (5) 2D-арт: 5 PNG-заглушек (`robot.png` 4 кадра, `enemy.png` 2 кадра, weapon-pistol/door/
+  crate) сгенерированы `tools/placeholder.mjs` (node:zlib, ноль зависимостей).
+  (6) Тесты: `tests/robot-starter.test.mjs` (6) грузует НАСТОЯЩИЙ Game.js стартера в headless-
+  пайплайн и играет: загрузка 7 сущностей/9 систем/5 вариантов, подбор (инвентарь + исчезновение
+  из модели и сцены), бой (смерть дрона, kills, xp, прогресс квеста, ответный урон), зачистка
+  комнаты (3 kills → квест → дверь открыта → логическая карта пропускает), DoD-конверсия
+  2d→full3d (новый вариант, исходный выжил, ids/contract/saveSchema/kills/xp/quests/inventory
+  байт-в-байт, спрайты сменились на model/primitive, сейв из 2D читается в 3D, бой работает
+  после конверсии), статический гейт (нет pc.*, нет Math.random, нет ветвлений по профилю).
+  `tests/scaffold.test.mjs` +1: скаффолд robot проходит СВОЙ check.mjs, `validate --all` даёт
+  5 ok, `proof --json` ok с conversionNonDestructive и gameplayFilesChanged 0, арт на месте.
+  `tests/apigate.test.mjs`: Game.js/GameSpec.js/Objects.js стартера в списке гейта.
+  (7) README + USER_GUIDE: стартер описан, команды run --all / validate --all / proof,
+  управление, объяснение «одна модель — пять картинок» и замена заглушек без правок gameplay.
+  ЗАМЕРЫ ЖИВЬЁМ (swiftshader 1280×720, скаффолд robot-quest): все 5 вариантов в браузере —
+  2d `{sprite:7}` orthographic/topdown flat (100 цветов) · 2.5d `{billboard:5,model:1,
+  primitive:1}` orthographic/isometric stylized (151) · isometric3d `{model:1,primitive:6}`
+  orthographic/isometric (112) · lowpoly3d perspective/thirdPerson lowpoly (119) · full3d
+  perspective/thirdPerson realistic (130); HUD 12 элементов, консоль чистая, сторож камеры
+  редактора ok. Игровая сессия: подбор пистолета (инвентарь pistol+cell, сущность и биндинг
+  исчезли), убийство дрона (kills 1, xp 125, level 2, квест 1/3), сейв в 2D → конверсия в
+  full3d (`probe-cinematic`) → состояние и contract/saveSchema идентичны, сейв загрузился,
+  кадр живой (125 цветов), консоль чистая.
+  ГЕЙТЫ: `node tools/check.mjs --all` — EXIT 0, «Всё прошло.», **216 tests**, types игры и
+  редактора, skills-sync 36, манифест, drift профилей/вариантов, лицензии, матрица профилей и
+  9 конверсий, headless render/visual/variants/performance (breaches=[]). В скаффолде robot:
+  свой `check.mjs` зелёный, `headless-gate --render --visual --variants` зелёный.
 
 - [x] E-6 «Игровая камера» редактора обязана показывать камеру ВАРИАНТА, а не констант: превью 2D/изометрии в редакторе сейчас перспективное. — взято: 2026-12-11 19:02 UTC @zavodilo-agent4 (arena.ai).
   Обоснование (замер живым браузером, редактор, swiftshader 1280×720): `ProfilePanel.setVariant('arcengine-sample-2d')` меняет профиль (`RenderProfile.id() === '2d'`), свет (`flat`) и биндинги (`{sprite: 2}`), но `Camera.params()` остаётся `perspective/thirdPerson` — и для 2d, и для isometric3d, и для full3d. Причина: редактор намеренно не крадёт камеру (`RenderProfile.apply({skipCamera: true})` — правильно для свободной камеры), однако режим «Game camera» (`Lab.setCameraMode('game')`) обещает «ровно стартовый кадр игры» и делает только `camera.home()` по КОНСТАНТАМ `CAMERA_*`, минуя конфиг варианта. Итог: §28/§29/§36 ТЗ (редактор показывает Profile/Variant и даёт живое превью) выполнены наполовну — пользователь выбирает 2D-вариант и видит перспективу, то есть превью врёт о том, что запустится в игре.

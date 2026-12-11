@@ -73,6 +73,40 @@ test('скаффолд: проект получает СВОЮ презента�
     fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// The Definition of Done starter: a real game (combat, pickups, quests, inventory,
+// progression, saves) on ONE game model with FIVE variants. It must scaffold into a project
+// that passes its own checks, validates every variant and runs the proof of architecture.
+test('скаффолд: robot-стартер (DoD) — свой check, validate --all и proof проходят', { skip: NO_SCAFFOLD }, () => {
+    const dir = tmp();
+    const r = cli([dir, '--starter', 'robot']);
+    assert.equal(r.status, 0, r.stderr);
+    const spec = fs.readFileSync(path.join(dir, 'js', 'GameSpec.js'), 'utf8');
+    assert.match(spec, /id: 'robot-quest'/);
+    for (const id of ['robot', 'enemy_001', 'weapon_pistol', 'door_001', 'crate_001']) assert.match(spec, new RegExp("id: '" + id + "'"), id);
+    // the starter's own generated 2D art travelled with it (one source tree, no copies)
+    for (const f of ['robot.png', 'enemy.png', 'weapon-pistol.png', 'door.png', 'crate.png']) {
+        assert.ok(fs.existsSync(path.join(dir, 'assets', 'visual', '2d', f)), f);
+    }
+    const project = JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
+    assert.equal(project.id, 'robot-quest');
+    assert.equal(project.variants.length, 5, 'one variant per profile');
+    const tests = spawnSync(process.execPath, ['tools/check.mjs', '--tests'], { cwd: dir, encoding: 'utf8' });
+    const notOk = (tests.stdout || '').split('\n').filter(l => /^not ok/.test(l)).join('\n');
+    assert.equal(tests.status, 0, notOk + '\n' + (tests.stderr || ''));
+    const validate = spawnSync(process.execPath, ['tools/variants.mjs', 'validate', '--all', '--json'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(validate.status, 0, validate.stderr);
+    const v = JSON.parse(validate.stdout);
+    assert.equal(v.ok, true, JSON.stringify(v.variants && v.variants.map(x => x.problems)));
+    assert.equal(v.count, 5);
+    const proof = spawnSync(process.execPath, ['tools/proof.mjs', '--json'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(proof.status, 0, proof.stderr);
+    const p = JSON.parse(proof.stdout);
+    assert.equal(p.ok, true, (p.failures || []).join(' | '));
+    assert.equal(p.invariants.conversionNonDestructive, true);
+    assert.equal(p.invariants.gameplayFilesChanged, 0);
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
 // The blank starter is the harsher case: NO entities at all in the game model. The pipeline
 // checks must still hold (the proof adds its scenario entity in memory, never on disk).
 test('скаффолд: empty-стартер (модель без сущностей) тоже проходит свой check.mjs', { skip: NO_SCAFFOLD }, () => {
