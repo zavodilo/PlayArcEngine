@@ -62,8 +62,9 @@ function start() {
         const rec = { child: child, id: v.id, profile: v.profile, url: null, port: port };
         running.push(rec);
         child.stdout.on('data', (d) => {
-            const text = String(d);
-            const m = text.match(/http:\/\/localhost:\d+\/\S*/);
+            // Strip ANSI first: a color escape glued to the URL would be opened as part of it.
+            const text = String(d).replace(/\x1b\[[0-9;]*m/g, '');
+            const m = text.match(/http:\/\/(?:localhost|127\.0\.0\.1):\d+\/\S*/);
             if (m && !rec.url) {
                 rec.url = m[0];
                 console.log('  ' + C.grn + '▲' + C.r + ' ' + rec.id.padEnd(34) + C.dim + rec.profile.padEnd(13) + C.r + rec.url);
